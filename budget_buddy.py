@@ -1,6 +1,6 @@
 # =============================================================================
 #  BUDGETBUDDY - PERSONAL FINANCE & EXPENSE TRACKING SYSTEM
-#  Single-file Python program with comments explaining every small part.
+#  Single-file Python program with active user linking and full comments.
 # =============================================================================
 
 # ================= SECTION A: USER AND INCOME MANAGEMENT =================
@@ -8,12 +8,47 @@
 # List to store all registered user dictionaries in memory
 users = []
 
-# List to store all income record dictionaries in memory
+# Stores the "id" of the currently logged-in / active user (None if none yet)
+active_user = None
+
+# List to store all income record dictionaries (each linked by "user_id")
 income = []
 
 
-# Function to register a new user and add them to the users list
+# Helper function to check that an active user is selected before continuing
+def has_active_user():
+    # If no user has been registered or selected yet, warn the user and stop
+    if active_user is None:
+        print("No active user! Please register (1) or switch user (2) first.")
+        return False
+    # Otherwise, an active user is set and operations can proceed
+    return True
+
+
+# Helper function to find and return the active user's dictionary (or None)
+def get_active_user_details():
+    # Look through every registered user to match the active_user ID
+    for u in users:
+        if u["id"] == active_user:
+            return u
+    return None
+
+
+# Helper function returning only the income records belonging to the active user
+def get_user_income():
+    return [i for i in income if i.get("user_id") == active_user]
+
+
+# Helper function returning only the expense records belonging to the active user
+def get_user_expenses():
+    return [e for e in expenses if e.get("user_id") == active_user]
+
+
+# Function to register a new user and automatically make them the active user
 def register_user():
+    # Allow updating the global active_user variable
+    global active_user
+
     # Ask the user for their unique ID
     uid = input("Enter User ID: ")
     # Ask the user for their name
@@ -28,12 +63,50 @@ def register_user():
         "contact": contact
     })
 
-    # Confirm that registration worked
-    print("User registered successfully!")
+    # Make the newly registered user the active user right away
+    active_user = uid
+
+    # Confirm registration and show who is now active
+    print("User registered and set as active user:", name, f"({uid})")
 
 
-# Function to add a new income entry to the income list
+# Function to display registered users and switch the active user by User ID
+def switch_user():
+    # Allow updating the global active_user variable
+    global active_user
+
+    # Stop if no users exist yet
+    if not users:
+        print("No users registered yet!")
+        return
+
+    # Show all registered users so the caller can pick an ID
+    print("Registered Users:")
+    for u in users:
+        marker = " [ACTIVE]" if u["id"] == active_user else ""
+        print(f"  {u['id']} - {u['name']} ({u['contact']}){marker}")
+
+    # Ask which User ID should become active
+    uid = input("Enter User ID to switch to: ")
+
+    # Search for a matching User ID
+    for u in users:
+        if u["id"] == uid:
+            # Switch active_user to the chosen ID
+            active_user = uid
+            print("Active user switched to:", u["name"], f"({uid})")
+            return
+
+    # Printed if no user matched the entered ID
+    print("User not found!")
+
+
+# Function to add a new income entry linked to the active user
 def add_income():
+    # Make sure there is an active user to link this income to
+    if not has_active_user():
+        return
+
     # Ask for a unique ID for this income entry
     iid = input("Enter Income ID: ")
     # Ask where the income came from (e.g., Salary, Freelance)
@@ -43,35 +116,51 @@ def add_income():
     # Ask for the amount and convert the input text to a decimal number (float)
     amount = float(input("Enter Amount: "))
 
-    # Create a dictionary for this income record and add it to the income list
+    # Create a dictionary tagged with the active user's ID and append it
     income.append({
+        "user_id": active_user,
         "id": iid,
         "source": source,
         "date": date,
         "amount": amount
     })
 
-    # Confirm that the income entry was added
-    print("Income added successfully!")
+    # Confirm that the income entry was added for the active user
+    print("Income added successfully for user:", active_user)
 
 
-# Function to print every income dictionary stored in the income list
+# Function to print only the active user's income records
 def display_income():
-    # Loop through each income record one by one
-    for i in income:
-        # Print the current income record dictionary
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Get only income records linked to active_user
+    user_inc = get_user_income()
+
+    # Tell the user if they have no records yet
+    if not user_inc:
+        print("No income records for user:", active_user)
+        return
+
+    # Loop through and print each income dictionary for the active user
+    for i in user_inc:
         print(i)
 
 
-# Function to update an existing income record using its Income ID
+# Function to update an existing income record belonging to the active user
 def update_income():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which Income ID should be updated
     iid = input("Enter Income ID: ")
 
     # Search through every income record in the list
     for i in income:
-        # Check if the current record's ID matches the entered ID
-        if i["id"] == iid:
+        # Only match records owned by the active user with the entered ID
+        if i.get("user_id") == active_user and i["id"] == iid:
             # Overwrite the source with the new value from the user
             i["source"] = input("Enter new source: ")
             # Overwrite the date with the new value from the user
@@ -83,35 +172,48 @@ def update_income():
             # Stop searching since we already found and updated the record
             return
 
-    # If the loop finishes without finding a matching ID, tell the user
-    print("Income not found!")
+    # If the loop finishes without finding a matching record for this user
+    print("Income not found for active user!")
 
 
-# Function to calculate and print the sum of all income amounts
+# Function to calculate and print the active user's total income
 def total_income():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Start a running total at 0
     total = 0
 
-    # Loop through each income record
-    for i in income:
+    # Loop through only the active user's income records
+    for i in get_user_income():
         # Add the current record's amount to the running total
         total += i["amount"]
 
-    # Display the final total income
-    print("Total Income:", total)
+    # Display the final total income for the active user
+    print(f"Total Income ({active_user}):", total)
 
 
-# Function to group income amounts by their source and print each total
+# Function to group the active user's income amounts by source
 def source_wise_income():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Empty dictionary that will map {source_name: total_amount}
     result = {}
 
-    # Loop through every income record
-    for i in income:
+    # Loop through only the active user's income records
+    for i in get_user_income():
         # Get the source name from the current record
         source = i["source"]
         # Add this amount to the existing source total (defaulting to 0 if new)
         result[source] = result.get(source, 0) + i["amount"]
+
+    # If nothing was found, tell the user
+    if not result:
+        print("No income records for user:", active_user)
+        return
 
     # Loop through each (source, total_amount) pair and print it
     for source, amount in result.items():
@@ -120,15 +222,19 @@ def source_wise_income():
 
 # ================= SECTION B: EXPENSE MANAGEMENT =================
 
-# List to store all expense record dictionaries in memory
+# List to store all expense record dictionaries (each linked by "user_id")
 expenses = []
 
-# Dictionary to store monthly budget limits as {"YYYY-MM": limit_amount}
+# Nested dictionary storing budgets per user: {"U1": {"2026-12": 10000.0}}
 budgets = {}
 
 
-# Function to add a new expense entry to the expenses list
+# Function to add a new expense entry linked to the active user
 def add_expense():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask for a unique ID for this expense
     eid = input("Enter Expense ID: ")
     # Ask for the expense category (e.g., Food, Rent, Transport)
@@ -140,8 +246,9 @@ def add_expense():
     # Ask for the amount and convert the text to a float number
     amount = float(input("Enter Amount: "))
 
-    # Build a dictionary for the expense and append it to the expenses list
+    # Build a dictionary tagged with active_user and append it to expenses
     expenses.append({
+        "user_id": active_user,
         "id": eid,
         "category": category,
         "description": description,
@@ -149,40 +256,66 @@ def add_expense():
         "amount": amount
     })
 
-    # Confirm that the expense was added
-    print("Expense added successfully!")
+    # Confirm that the expense was added for the active user
+    print("Expense added successfully for user:", active_user)
 
 
-# Function to print every expense dictionary stored in the expenses list
+# Function to print only the active user's expense records
 def display_expenses():
-    # Loop through each expense record one by one
-    for e in expenses:
-        # Print the current expense record dictionary
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Get only expenses belonging to active_user
+    user_exp = get_user_expenses()
+
+    # Tell the user if no expenses exist for them yet
+    if not user_exp:
+        print("No expenses found for user:", active_user)
+        return
+
+    # Loop through and print each matching expense dictionary
+    for e in user_exp:
         print(e)
 
 
-# Function to search expenses by Expense ID or Category (case-insensitive)
+# Function to search the active user's expenses by ID or Category
 def search_expense():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask for the search keyword and convert it to lowercase for easy matching
     key = input("Enter Expense ID or Category: ").lower()
+    # Track whether at least one matching expense was found
+    found = False
 
-    # Check every expense in the list
-    for e in expenses:
+    # Check only the active user's expenses
+    for e in get_user_expenses():
         # Match if either the ID or category equals the keyword (both lowercase)
         if e["id"].lower() == key or e["category"].lower() == key:
             # Print each matching expense record
             print(e)
+            found = True
+
+    # Let the user know if nothing matched
+    if not found:
+        print("No matching expenses found for active user!")
 
 
-# Function to update an existing expense record using its Expense ID
+# Function to update an existing expense owned by the active user
 def update_expense():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which Expense ID should be updated
     eid = input("Enter Expense ID: ")
 
     # Search through every expense record
     for e in expenses:
-        # Check if this record's ID matches the entered ID
-        if e["id"] == eid:
+        # Only update if it belongs to the active user AND matches the ID
+        if e.get("user_id") == active_user and e["id"] == eid:
             # Replace each field with the new input from the user
             e["category"] = input("Enter new category: ")
             e["description"] = input("Enter new description: ")
@@ -194,19 +327,23 @@ def update_expense():
             # Exit the function early because we found the record
             return
 
-    # Printed only if no matching Expense ID was found
-    print("Expense not found!")
+    # Printed only if no matching record was found for the active user
+    print("Expense not found for active user!")
 
 
-# Function to delete an existing expense record using its Expense ID
+# Function to delete an existing expense owned by the active user
 def delete_expense():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which Expense ID should be removed
     eid = input("Enter Expense ID: ")
 
     # Search through every expense record
     for e in expenses:
-        # Check if this record's ID matches
-        if e["id"] == eid:
+        # Only delete if it belongs to the active user AND matches the ID
+        if e.get("user_id") == active_user and e["id"] == eid:
             # Remove this dictionary from the expenses list
             expenses.remove(e)
             # Confirm deletion
@@ -214,63 +351,82 @@ def delete_expense():
             # Exit immediately after removing to avoid skipping items in loop
             return
 
-    # Printed only if no matching Expense ID was found
-    print("Expense not found!")
+    # Printed only if no matching record was found for the active user
+    print("Expense not found for active user!")
 
 
-# Function to save a spending limit for a chosen month (YYYY-MM)
+# Function to save a spending limit for the active user and chosen month
 def set_budget():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which month to set the limit for
     month = input("Enter Month (YYYY-MM): ")
     # Ask for the budget limit amount and convert it to float
     limit = float(input("Enter Monthly Budget: "))
 
-    # Store or overwrite the limit in the budgets dictionary under that month
-    budgets[month] = limit
+    # Create a nested budget dictionary for this user if it does not exist yet
+    if active_user not in budgets:
+        budgets[active_user] = {}
+
+    # Store or overwrite the limit under budgets[active_user][month]
+    budgets[active_user][month] = limit
     # Confirm the budget was saved in memory
-    print("Budget set successfully!")
+    print(f"Budget set for {active_user} ({month}):", limit)
 
 
-# Function to compare a month's total expenses against its budget limit
+# Function to compare the active user's monthly expenses against their limit
 def check_budget():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which month to check
     month = input("Enter Month (YYYY-MM): ")
 
     # Start monthly expense total at 0
     total = 0
 
-    # Loop through all expenses
-    for e in expenses:
+    # Loop through only the active user's expenses
+    for e in get_user_expenses():
         # Slice the first 7 characters of "YYYY-MM-DD" to get "YYYY-MM"
         if e["date"][:7] == month:
             # Add expenses that belong to the chosen month
             total += e["amount"]
 
-    # Only compare if the user previously set a budget for that month
-    if month in budgets:
+    # Retrieve this user's budgets dictionary (empty dict if none set yet)
+    user_budgets = budgets.get(active_user, {})
+
+    # Only compare if this user previously set a budget for that month
+    if month in user_budgets:
         # Show the saved limit and actual spending
-        print("Budget:", budgets[month])
+        print("Budget:", user_budgets[month])
         print("Expenses:", total)
 
         # Warn if spending is strictly higher than the limit
-        if total > budgets[month]:
+        if total > user_budgets[month]:
             print("WARNING! Budget exceeded!")
         else:
             print("Within budget!")
     else:
         # Tell the user no limit exists yet for that month
-        print("Budget not set!")
+        print("Budget not set for active user!")
 
 
 # ================= SECTION C: FINANCIAL ANALYTICS =================
 
-# Function to find and print the top 3 categories with the highest spending
+# Function to find and print the active user's top 3 spending categories
 def top_3_categories():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Dictionary to collect total spending per category
     result = {}
 
-    # Loop through all expenses to sum amounts by category
-    for e in expenses:
+    # Loop through only the active user's expenses
+    for e in get_user_expenses():
         # Extract the category name
         category = e["category"]
         # Add amount to that category's running total (start at 0 if new)
@@ -284,72 +440,93 @@ def top_3_categories():
     )
 
     # Print header line
-    print("Top 3 Spending Categories:")
+    print(f"Top 3 Spending Categories ({active_user}):")
 
     # Take only the first 3 items using slicing [:3] and print each
     for category, amount in sorted_categories[:3]:
         print(category, ":", amount)
 
 
-# Function to calculate total expenses for one chosen month (YYYY-MM)
+# Function to calculate total expenses for the active user in one month
 def total_monthly_expenses():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which month to sum
     month = input("Enter Month (YYYY-MM): ")
     # Start running total at 0
     total = 0
 
-    # Loop through every expense
-    for e in expenses:
+    # Loop through only the active user's expenses
+    for e in get_user_expenses():
         # Check if the expense date starts with the chosen YYYY-MM
         if e["date"][:7] == month:
             # Add matching expense amount to total
             total += e["amount"]
 
     # Print the monthly expense total
-    print("Total Monthly Expenses:", total)
+    print(f"Total Monthly Expenses ({active_user}, {month}):", total)
 
 
-# Function to calculate net savings (Total Income minus Total Expenses)
+# Function to calculate net savings for the active user
 def total_savings():
-    # Sum the "amount" field across all income records
-    total_in = sum(i["amount"] for i in income)
-    # Sum the "amount" field across all expense records
-    total_out = sum(e["amount"] for e in expenses)
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Sum income and expense amounts for the active user only
+    total_in = sum(i["amount"] for i in get_user_income())
+    total_out = sum(e["amount"] for e in get_user_expenses())
 
     # Subtract expenses from income to get savings
     savings = total_in - total_out
 
     # Display the net savings
-    print("Total Savings:", savings)
+    print(f"Total Savings ({active_user}):", savings)
 
 
-# Function to find and display the single highest expense record
+# Function to find and display the active user's highest expense record
 def highest_expense():
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Get only the active user's expenses
+    user_exp = get_user_expenses()
+
     # Guard against calling max() on an empty list (which would crash)
-    if not expenses:
-        print("No expenses recorded!")
+    if not user_exp:
+        print("No expenses recorded for active user!")
         return
 
     # Find the expense dictionary with the largest "amount" value
-    highest = max(expenses, key=lambda e: e["amount"])
+    highest = max(user_exp, key=lambda e: e["amount"])
 
     # Print the highest expense record
     print("Highest Expense:")
     print(highest)
 
 
-# Function to calculate the average spending per unique day with expenses
+# Function to calculate average daily spending for the active user
 def average_daily_expenses():
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Get only the active user's expenses
+    user_exp = get_user_expenses()
+
     # Guard against dividing by zero when no expenses exist
-    if not expenses:
-        print("No expenses recorded!")
+    if not user_exp:
+        print("No expenses recorded for active user!")
         return
 
     # Dictionary mapping each date string to total spending on that date
     daily = {}
 
-    # Loop through all expenses and sum them by date
-    for e in expenses:
+    # Loop through the active user's expenses and sum them by date
+    for e in user_exp:
         date = e["date"]
         daily[date] = daily.get(date, 0) + e["amount"]
 
@@ -357,19 +534,22 @@ def average_daily_expenses():
     average = sum(daily.values()) / len(daily)
 
     # Display the calculated average daily expense
-    print("Average Daily Expenses:", average)
+    print(f"Average Daily Expenses ({active_user}):", average)
 
 
-# Function to compare total income and total expenses side-by-side
+# Function to compare total income and total expenses for the active user
 def compare_income_expenses():
-    # Calculate total income across all records
-    total_in = sum(i["amount"] for i in income)
-    # Calculate total expenses across all records
-    total_out = sum(e["amount"] for e in expenses)
+    # Require an active user
+    if not has_active_user():
+        return
+
+    # Calculate totals across only the active user's records
+    total_in = sum(i["amount"] for i in get_user_income())
+    total_out = sum(e["amount"] for e in get_user_expenses())
 
     # Display both totals
-    print("Total Income:", total_in)
-    print("Total Expenses:", total_out)
+    print(f"Total Income ({active_user}):", total_in)
+    print(f"Total Expenses ({active_user}):", total_out)
 
     # Report whether income exceeds expenses, vice versa, or they are equal
     if total_in > total_out:
@@ -392,16 +572,16 @@ import json
 import os
 
 
-# Function to save the income list into income.csv
+# Function to save all users' income records into income.csv
 def save_income():
     # Open income.csv in write mode ("w"); newline="" prevents blank lines on Windows
     with open("income.csv", "w", newline="") as f:
-        # Define the CSV column headers matching the dictionary keys
-        fields = ["id", "source", "date", "amount"]
+        # Define CSV columns including user_id so each row stays linked to its owner
+        fields = ["user_id", "id", "source", "date", "amount"]
 
         # Create a DictWriter that turns dictionaries into CSV rows
         writer = csv.DictWriter(f, fieldnames=fields)
-        # Write the header row (id,source,date,amount)
+        # Write the header row (user_id,id,source,date,amount)
         writer.writeheader()
         # Write every income dictionary as a row in the CSV file
         writer.writerows(income)
@@ -410,7 +590,7 @@ def save_income():
     print("Income saved in CSV!")
 
 
-# Function to save the expenses list into expenses.json
+# Function to save all users' expense records into expenses.json
 def save_expenses():
     # Open expenses.json in write mode
     with open("expenses.json", "w") as f:
@@ -423,12 +603,12 @@ def save_expenses():
 
 # Function to load previously saved records from CSV and JSON files into memory
 def load_records():
-    # Use global variables so assignments update the shared lists/dicts above
-    global income, expenses, budgets, users
+    # Use global variables so assignments update the shared collections above
+    global income, expenses, budgets, users, active_user
 
     # Load income from income.csv only if the file already exists
     if os.path.exists("income.csv"):
-        with open("income.csv", "r") as f:
+        with open("income.csv", "r", newline="") as f:
             # Read all CSV rows as a list of dictionaries
             income = list(csv.DictReader(f))
 
@@ -441,10 +621,16 @@ def load_records():
         with open("expenses.json", "r") as f:
             expenses = json.load(f)
 
-    # Load users from users.json if the file exists
+    # Load users and active_user from users.json (handles both new dict & old list format)
     if os.path.exists("users.json"):
         with open("users.json", "r") as f:
-            users = json.load(f)
+            loaded_users = json.load(f)
+            if isinstance(loaded_users, dict):
+                users = loaded_users.get("users", [])
+                active_user = loaded_users.get("active_user")
+            elif isinstance(loaded_users, list):
+                users = loaded_users
+                active_user = users[0]["id"] if users else None
 
     # Load monthly budgets from budgets.json if the file exists
     if os.path.exists("budgets.json"):
@@ -455,47 +641,60 @@ def load_records():
     print("Previous records loaded!")
 
 
-# Function to save all four data structures (income, expenses, users, budgets)
+# Function to save all four data files (income, expenses, users+active_user, budgets)
 def save_all_records():
     # Save income.csv
     save_income()
     # Save expenses.json
     save_expenses()
 
-    # Save users list to users.json with readable indentation
+    # Save both the active user ID and the users list in users.json
     with open("users.json", "w") as f:
-        json.dump(users, f, indent=4)
+        json.dump({
+            "active_user": active_user,
+            "users": users
+        }, f, indent=4)
 
-    # Save budgets dictionary to budgets.json with readable indentation
+    # Save nested per-user budgets dictionary to budgets.json
     with open("budgets.json", "w") as f:
         json.dump(budgets, f, indent=4)
 
 
-# Function to build, print, and save a monthly budget report to monthly_report.txt
+# Function to build, print, and save a monthly budget report for the active user
 def generate_monthly_report():
+    # Require an active user
+    if not has_active_user():
+        return
+
     # Ask which month to generate the report for
     month = input("Enter Month (YYYY-MM): ")
 
-    # Sum income entries whose date starts with the chosen YYYY-MM
+    # Get active user details for the report header
+    user_info = get_active_user_details()
+    user_name = user_info["name"] if user_info else "Unknown"
+    user_contact = user_info["contact"] if user_info else "Unknown"
+
+    # Sum only the active user's income entries for the chosen YYYY-MM
     total_in = sum(
-        i["amount"] for i in income
+        i["amount"] for i in get_user_income()
         if i["date"][:7] == month
     )
 
-    # Sum expense entries whose date starts with the chosen YYYY-MM
+    # Sum only the active user's expense entries for the chosen YYYY-MM
     total_out = sum(
-        e["amount"] for e in expenses
+        e["amount"] for e in get_user_expenses()
         if e["date"][:7] == month
     )
 
     # Compute monthly savings
     savings = total_in - total_out
 
-    # Get the budget limit for that month (returns 0 if no limit is set)
-    limit = budgets.get(month, 0)
+    # Get the budget limit for the active user and month (0 if not set)
+    user_budgets = budgets.get(active_user, {})
+    limit = user_budgets.get(month, 0)
 
     # Decide the budget status text based on limit vs. spending
-    if limit == 0:
+    if month not in user_budgets:
         status = "Budget not set"
     elif total_out > limit:
         status = "Budget exceeded"
@@ -505,6 +704,10 @@ def generate_monthly_report():
     # Build the multi-line formatted report string using an f-string
     report = f"""
     BUDGETBUDDY MONTHLY REPORT
+
+    User ID: {active_user}
+    Name: {user_name}
+    Contact: {user_contact}
 
     Month: {month}
 
@@ -529,37 +732,46 @@ def generate_monthly_report():
 
 # ================= MAIN MENU LOOP =================
 
-# Entry-point function that loads saved data and shows the 22-option menu
+# Entry-point function that loads saved data and shows the 23-option menu
 def main():
     # Automatically load saved CSV/JSON records when the program starts
     load_records()
 
-    # Keep showing the menu repeatedly until the user chooses Exit (22)
+    # Keep showing the menu repeatedly until the user chooses Exit (23)
     while True:
+        # Show who is currently active right at the top of the menu
+        current = get_active_user_details()
+        if current:
+            active_label = f"{current['name']} ({current['id']})"
+        else:
+            active_label = "None"
+
         # Print the numbered menu options
         print("\n===== BUDGETBUDDY =====")
+        print("Active User:", active_label)
         print("1. Register User")
-        print("2. Add Income")
-        print("3. Display Income")
-        print("4. Update Income")
-        print("5. Total Income")
-        print("6. Source-wise Income")
-        print("7. Add Expense")
-        print("8. Display Expenses")
-        print("9. Search Expense")
-        print("10. Update Expense")
-        print("11. Delete Expense")
-        print("12. Set Budget")
-        print("13. Check Budget")
-        print("14. Top 3 Categories")
-        print("15. Monthly Expenses")
-        print("16. Total Savings")
-        print("17. Highest Expense")
-        print("18. Average Daily Expenses")
-        print("19. Compare Income and Expenses")
-        print("20. Generate Monthly Report")
-        print("21. Save Records")
-        print("22. Exit")
+        print("2. Switch Active User")
+        print("3. Add Income")
+        print("4. Display Income")
+        print("5. Update Income")
+        print("6. Total Income")
+        print("7. Source-wise Income")
+        print("8. Add Expense")
+        print("9. Display Expenses")
+        print("10. Search Expense")
+        print("11. Update Expense")
+        print("12. Delete Expense")
+        print("13. Set Budget")
+        print("14. Check Budget")
+        print("15. Top 3 Categories")
+        print("16. Monthly Expenses")
+        print("17. Total Savings")
+        print("18. Highest Expense")
+        print("19. Average Daily Expenses")
+        print("20. Compare Income and Expenses")
+        print("21. Generate Monthly Report")
+        print("22. Save Records")
+        print("23. Exit")
 
         # Read the user's menu selection as a string
         choice = input("Enter your choice: ")
@@ -568,53 +780,55 @@ def main():
         if choice == "1":
             register_user()
         elif choice == "2":
-            add_income()
+            switch_user()
         elif choice == "3":
-            display_income()
+            add_income()
         elif choice == "4":
-            update_income()
+            display_income()
         elif choice == "5":
-            total_income()
+            update_income()
         elif choice == "6":
-            source_wise_income()
+            total_income()
         elif choice == "7":
-            add_expense()
+            source_wise_income()
         elif choice == "8":
-            display_expenses()
+            add_expense()
         elif choice == "9":
-            search_expense()
+            display_expenses()
         elif choice == "10":
-            update_expense()
+            search_expense()
         elif choice == "11":
-            delete_expense()
+            update_expense()
         elif choice == "12":
-            set_budget()
+            delete_expense()
         elif choice == "13":
-            check_budget()
+            set_budget()
         elif choice == "14":
-            top_3_categories()
+            check_budget()
         elif choice == "15":
-            total_monthly_expenses()
+            top_3_categories()
         elif choice == "16":
-            total_savings()
+            total_monthly_expenses()
         elif choice == "17":
-            highest_expense()
+            total_savings()
         elif choice == "18":
-            average_daily_expenses()
+            highest_expense()
         elif choice == "19":
-            compare_income_expenses()
+            average_daily_expenses()
         elif choice == "20":
-            generate_monthly_report()
+            compare_income_expenses()
         elif choice == "21":
-            save_all_records()
+            generate_monthly_report()
         elif choice == "22":
+            save_all_records()
+        elif choice == "23":
             # Save everything before leaving the program
             save_all_records()
             print("Thank you for using BudgetBuddy!")
             # Break out of the while True loop to end the program
             break
         else:
-            # Handle any input other than "1" through "22"
+            # Handle any input other than "1" through "23"
             print("Invalid choice!")
 
 
