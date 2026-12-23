@@ -1,0 +1,9 @@
+[
+    {
+        "expense_id": "#001",
+        "category": "Food",
+        "description": "lunch",
+        "date": "2026-12-23",
+        "amount": 3000.0
+    }
+]
