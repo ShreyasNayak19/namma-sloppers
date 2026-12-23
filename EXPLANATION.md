@@ -1,155 +1,145 @@
-# BudgetBuddy — Simple Code Explanation
+# BudgetBuddy — Complete Code Explanation
 
-This guide explains **your exact [budget_buddy.py](file:///h:/shreyas/GRIND/PYTHON/hackathon-sem1/budget_buddy.py)** in plain everyday English so you can quickly understand every part and answer viva questions confidently.
+This guide explains [budget_buddy.py](file:///h:/shreyas/GRIND/PYTHON/hackathon-sem1/budget_buddy.py) (the **two-way user-linked** version) in plain everyday English so you can walk an invigilator through every part with confidence.
 
 ## How to Run
 ```powershell
 python budget_buddy.py
 ```
-No external libraries are needed—only Python's built-in `csv`, `json`, and `os` modules.
+Uses only Python's built-in `csv`, `json`, and `os` modules.
 
 ---
 
-## 1. How Data Is Stored in Memory (Linked to Active User)
+## 1. How Data Is Linked & Stored in Memory
 
-Every income entry, expense entry, and monthly budget is linked to the **active user's ID** (`active_user`):
+This version uses **two-way linking** between users and their records:
 
-- **`active_user`** (string or `None`):
-  ```python
-  active_user = "U1"
-  ```
-- **`users`** (list of dictionaries):
-  ```python
-  [{"id": "U1", "name": "Shreyas", "contact": "9876543210"}]
-  ```
-- **`income`** (list of dictionaries, each tagged with `"user_id"`):
-  ```python
-  [{"user_id": "U1", "id": "I1", "source": "Salary", "date": "2026-12-01", "amount": 20000.0}]
-  ```
-- **`expenses`** (list of dictionaries, each tagged with `"user_id"`):
-  ```python
-  [{"user_id": "U1", "id": "E1", "category": "Food", "description": "Lunch", "date": "2026-12-02", "amount": 3000.0}]
-  ```
-- **`budgets`** (nested dictionary mapping `user_id -> {month: limit}`):
-  ```python
-  {"U1": {"2026-12": 10000.0}, "U2": {"2026-12": 5000.0}}
-  ```
+```text
+users[]                               income[] / expenses[]
++-------------------------------+     +---------------------------------+
+| id: "U1"                      | <-> | id: "I1", user_id: "U1", ...    |
+| name: "Aarav"                 |     | id: "E1", user_id: "U1", ...    |
+| contact: "9876543210"         |     +---------------------------------+
+| income_ids: ["I1"]            |
+| expense_ids: ["E1"]           |     budgets{}
++-------------------------------+     +---------------------------------+
+                                      | ("U1", "2026-12"): 10000.0      |
+active_user_id = "U1"                 +---------------------------------+
+```
 
-When you switch the active user, every display, search, update, delete, budget check, analytics result, and monthly report automatically filters to **only that user's records**.
+- **Forward link:** Each user dictionary tracks `"income_ids"` and `"expense_ids"`.
+- **Reverse link:** Each income/expense record stores `"user_id"`.
+- **`sync_user_links()`** rebuilds every user's `income_ids` and `expense_ids` directly from `income` and `expenses` on load, delete, and save so the two sides never go out of sync.
+- **Tuple-keyed `budgets`:** Uses `(user_id, "YYYY-MM")` keys in memory; `save_budgets()` converts them into nested JSON (`{"U1": {"2026-12": 10000.0}}`) because JSON keys must be strings.
 
 ---
 
-## 2. Program Flow
+## 2. Program Flow (`actions` Dispatch Dictionary)
 
 ```text
 python budget_buddy.py
         |
         v
-main() calls load_records()   <-- loads income.csv, expenses.json, users.json, budgets.json
+load_records() -> reads income.csv, expenses.json, users.json, budgets.json
+               -> calls sync_user_links() & picks first user if active_user_id is None
         |
         v
-while True menu loop (shows Active User, options 1 to 23)
-   |-- 1..2   -> Register user (sets active) / Switch Active User
-   |-- 3..7   -> Section A: Active user's Income management
-   |-- 8..14  -> Section B: Active user's Expenses & Budget
-   |-- 15..20 -> Section C: Active user's Financial Analytics
-   |-- 21..22 -> Section D: Active user's Monthly Report & Save all data
-   |-- 23     -> save_all_records() and break (Exit)
+while True menu (shows Active User, options 1 to 25)
+   |-- choice == "25" -> save_all_records() and break (Exit)
+   |-- actions.get(choice) -> calls the matching function directly
+   |-- otherwise -> prints "Invalid choice!"
 ```
+
+Using the **`actions` dictionary** (`"1": register_user`, `"2": switch_user`, ...) replaces a long 24-branch `if/elif` chain with a single clean lookup.
 
 ---
 
-## 3. Function-by-Function Walkthrough
+## 3. Complete Function Walkthrough
 
-### Helper Functions
-| Function | What it does |
-|----------|--------------|
-| `has_active_user()` | Checks that `active_user` is not `None`; prints a warning if no user is selected yet. |
-| `get_active_user_details()` | Returns the active user's dictionary (`id`, `name`, `contact`) or `None`. |
-| `get_user_income()` | Returns a list containing only income records where `i.get("user_id") == active_user`. |
-| `get_user_expenses()` | Returns a list containing only expense records where `e.get("user_id") == active_user`. |
-
-### Section A — User and Income Management
+### User & Linking Helpers
 | Function | Menu | What it does |
 |----------|------|--------------|
-| `register_user()` | `1` | Adds a new user dictionary to `users` and automatically sets `active_user = uid`. |
-| `switch_user()` | `2` | Prints all registered users (marking `[ACTIVE]`) and switches `active_user` by ID. |
-| `add_income()` | `3` | Tags the new income record with `"user_id": active_user` and appends it to `income`. |
-| `display_income()` | `4` | Prints only the active user's income records (via `get_user_income()`). |
-| `update_income()` | `5` | Updates an income record only if it matches both `active_user` and `"id"`. |
-| `total_income()` | `6` | Sums `i["amount"]` for the active user's income records only. |
-| `source_wise_income()` | `7` | Groups the active user's income totals by source using `result.get(source, 0)`. |
+| `get_user(uid)` | helper | Finds and returns the user dictionary matching `uid`, or `None`. |
+| `ensure_active_user()` | helper | Confirms `active_user_id` is valid; prompts `switch_user()` if missing or warns if no users exist. |
+| `switch_user()` | `2` | Prints all users with their linked income/expense counts and switches `active_user_id`. |
+| `sync_user_links()` | helper | Clears and rebuilds every user's `income_ids` and `expense_ids` from `income` and `expenses`. |
+| `register_user()` | `1` | Rejects duplicate IDs, creates a user with empty ID lists, and sets them as active. |
+| `view_user_ledger()` | `3` | Shows the active user's contact, linked IDs, total income, total expenses, and budgets. |
 
-### Section B — Expense Management
+### Section A — Income Management
 | Function | Menu | What it does |
 |----------|------|--------------|
-| `add_expense()` | `8` | Tags the new expense record with `"user_id": active_user` and appends it to `expenses`. |
-| `display_expenses()` | `9` | Prints only the active user's expenses (via `get_user_expenses()`). |
-| `search_expense()` | `10` | Case-insensitive search by `id` or `category` inside the active user's expenses. |
-| `update_expense()` | `11` | Updates an expense only if it matches both `active_user` and `"id"`. |
-| `delete_expense()` | `12` | Deletes an expense only if it matches both `active_user` and `"id"`. |
-| `set_budget()` | `13` | Saves `budgets[active_user][month] = limit` using a `"YYYY-MM"` key. |
-| `check_budget()` | `14` | Sums the active user's expenses matching `e["date"][:7] == month` and compares with `budgets[active_user][month]`. |
+| `add_income()` | `4` | Rejects duplicate IDs globally, tags the record with `"user_id": uid`, and appends `iid` to `income_ids`. |
+| `display_income()` | `5` | Lists only the active user's income records (prints a message if none). |
+| `update_income()` | `6` | Updates an income record only if both `id` and `user_id` match the active user. |
+| `delete_income()` | `7` | Removes the record safely (iterating `list(income)`) and calls `sync_user_links()`. |
+| `total_income()` | `8` | Sums `i["amount"]` for the active user only. |
+| `source_wise_income()` | `9` | Groups the active user's income totals by source with `result.get(source, 0)`. |
+
+### Section B — Expense & Budget Management
+| Function | Menu | What it does |
+|----------|------|--------------|
+| `add_expense()` | `10` | Rejects duplicate IDs globally, tags with `"user_id": uid`, and appends `eid` to `expense_ids`. |
+| `display_expenses()` | `11` | Lists only the active user's expenses (prints a message if none). |
+| `search_expense()` | `12` | Case-insensitive search by `id` or `category` inside the active user's expenses. |
+| `update_expense()` | `13` | Updates an expense only if both `id` and `user_id` match the active user. |
+| `delete_expense()` | `14` | Removes the expense safely (iterating `list(expenses)`) and calls `sync_user_links()`. |
+| `set_budget()` | `15` | Stores `budgets[(uid, month)] = limit`. |
+| `check_budget()` | `16` | Sums active user's expenses for `e["date"][:7] == month` and checks against `budgets[(uid, month)]`. |
 
 ### Section C — Financial Analytics
 | Function | Menu | What it does |
 |----------|------|--------------|
-| `top_3_categories()` | `15` | Groups the active user's expenses by category, sorts descending with `lambda x: x[1]`, and prints the top 3. |
-| `total_monthly_expenses()` | `16` | Sums the active user's expenses matching `e["date"][:7] == month`. |
-| `total_savings()` | `17` | `sum(income) - sum(expenses)` for the active user only. |
-| `highest_expense()` | `18` | Checks `if not user_exp:` first, then finds the largest entry with `max(..., key=lambda e: e["amount"])`. |
-| `average_daily_expenses()` | `19` | Checks `if not user_exp:` first (prevents division by zero), groups by date, and computes `sum(daily.values()) / len(daily)`. |
-| `compare_income_expenses()` | `20` | Compares the active user's total income and total expenses and prints savings. |
+| `top_3_categories()` | `17` | Groups active user's expenses by category, sorts descending with `lambda x: x[1]`, and prints `[:3]`. |
+| `total_monthly_expenses()` | `18` | Sums active user's expenses matching `e["date"][:7] == month`. |
+| `total_savings()` | `19` | Computes `total_in - total_out` for the active user. |
+| `highest_expense()` | `20` | Guards empty list, then uses `max(user_expenses, key=lambda e: e["amount"])`. |
+| `average_daily_expenses()` | `21` | Groups by date, guards empty `daily` dict (no division by zero), prints `sum / len`. |
+| `compare_income_expenses()` | `22` | Prints totals, whether income or expenses are greater, and net savings. |
 
-### Section D — Reports and Data Management
+### Section D — Reports & Data Persistence
 | Function | Menu | What it does |
 |----------|------|--------------|
-| `save_income()` | (via `22`/`23`) | Writes all users' income to `income.csv` using `csv.DictWriter` with headers `user_id,id,source,date,amount`. |
-| `save_expenses()` | (via `22`/`23`) | Writes all users' expenses to `expenses.json` using `json.dump(..., indent=4)`. |
-| `load_records()` | (startup) | Checks `os.path.exists(...)` for all 4 files, loads `active_user` + `users` from `users.json` (backward-compatible with old list format), and converts CSV `amount` strings back to `float`. |
-| `save_all_records()` | `22`, `23` | Saves `income.csv`, `expenses.json`, `users.json` (`{"active_user": ..., "users": [...]}`), and `budgets.json`. |
-| `generate_monthly_report()` | `21` | Builds and saves `monthly_report.txt` containing the active user's ID/name/contact, monthly income, expenses, savings, limit, and budget status. |
+| `save_income()` | (via `24`/`25`) | Writes `income.csv` with headers `id,user_id,source,date,amount` (`newline=""`). |
+| `save_expenses()` | (via `24`/`25`) | Writes `expenses.json` using `json.dump(..., indent=4)`. |
+| `save_budgets()` | (via `24`/`25`) | Converts tuple keys `(uid, month)` into nested JSON `{uid: {month: limit}}`. |
+| `load_records()` | (startup) | Loads all 4 files (handles legacy `{month: limit}` budgets), converts CSV amounts to `float`, runs `sync_user_links()`, and sets `active_user_id` to `users[0]["id"]`. |
+| `save_all_records()` | `24`, `25` | Calls `sync_user_links()`, then saves `income.csv`, `expenses.json`, `users.json`, and `budgets.json`. |
+| `generate_monthly_report()` | `23` | Prints and saves a per-user report to `monthly_report_{uid}_{month}.txt` including linked Income/Expense IDs. |
+
+### Standalone Linking Utilities (Bottom of File)
+At the bottom of `budget_buddy.py` (after `if __name__ == "__main__": main()`), there are 3 extra helper utilities not currently wired into the menu:
+- **`links`**: Dictionary holding `by_user`, `income_to_user`, and `expense_to_user` lookup maps.
+- **`rebuild_links(users, income, expenses)`**: Rebuilds both forward and reverse lookup maps and syncs `users`.
+- **`link_record_to_user(...)`**: Reassigns an existing income or expense ID to a different user (raising `ValueError` if either ID does not exist).
+- **`get_user_bundle(user_id, users, income, expenses)`**: Returns a single dictionary bundling a user, their filtered records, and an `owner_lookup` map.
 
 ---
 
-## 4. Key Python Concepts Used
-
-- **`user_id` foreign-key linking**: Storing `"user_id": active_user` on every income/expense record works just like a database foreign key, letting multiple users share one CSV/JSON file without mixing up their data.
-- **Nested dictionaries (`budgets[active_user][month]`)**: Lets every user have their own separate spending limit for the same month (for example, `U1` can set `10000` while `U2` sets `5000` for `2026-12`).
-- **`result.get(key, 0)`**: Looks up a key in a dictionary; if missing, returns `0` instead of crashing with `KeyError`.
-- **`date[:7]`**: String slicing that takes the first 7 characters of `"2026-12-23"` to get `"2026-12"` for monthly filtering.
-- **`lambda x: x[1]` / `lambda e: e["amount"]`**: Short anonymous functions telling `sorted()` or `max()` which value to compare.
-- **`global income, expenses, budgets, users, active_user`**: Tells Python to update the shared module-level variables inside `load_records()`, `register_user()`, and `switch_user()`.
-- **`with open(...) as f:`**: Automatically closes the file after reading or writing.
-- **`csv.DictWriter` / `csv.DictReader`**: Convert between Python dictionaries and CSV rows; CSV stores values as text, so `float(i["amount"])` converts amounts back to numbers.
-- **`json.dump` / `json.load`**: Save and reload Python lists and dictionaries directly with numbers preserved.
-- **`os.path.exists(...)`**: Prevents `FileNotFoundError` crashes on the first run before data files exist.
+## 4. Key Files Created When You Run It
+| File | Format | Contents |
+|------|--------|----------|
+| `income.csv` | CSV | All users' income (`id,user_id,source,date,amount`) |
+| `expenses.json` | JSON | All users' expenses (list of dicts with `user_id`) |
+| `users.json` | JSON | All users with `income_ids` and `expense_ids` |
+| `budgets.json` | JSON | Nested `{user_id: {month: limit}}` |
+| `monthly_report_<uid>_<month>.txt` | Text | Formatted report for that specific user and month |
 
 ---
 
-## 5. Quick Viva Questions & Answers
+## 5. Quick Viva Q&A
 
-**Q1. How are income and expenses kept separate for different users?**
-Every income and expense dictionary stores `"user_id": active_user`, and helper functions `get_user_income()` and `get_user_expenses()` filter records to match only the active user.
+**Q1. Why convert `budgets` to a nested dictionary inside `save_budgets()`?**
+In memory we use tuple keys like `("U1", "2026-12")`, which JSON does not allow as object keys. Converting to `{"U1": {"2026-12": 10000.0}}` makes it valid, readable JSON.
 
-**Q2. Can one user accidentally update or delete another user's record?**
-No—`update_income()`, `update_expense()`, and `delete_expense()` check both `record.get("user_id") == active_user` and `record["id"] == target_id`.
+**Q2. Why does `delete_income()` loop over `list(income)` instead of `income`?**
+Removing an element from a list while iterating directly over it can skip items; looping over a shallow copy (`list(income)`) prevents that bug.
 
-**Q3. How are monthly budgets separated per user?**
-`budgets` is a nested dictionary structured as `{"U1": {"2026-12": 10000.0}}`, so each user has independent limits for every month.
+**Q3. What does `sync_user_links()` guarantee?**
+It rebuilds every user's `income_ids` and `expense_ids` from the actual `income` and `expenses` records so there are never stale, missing, or duplicate linked IDs after loading or deleting.
 
-**Q4. Why do we persist `active_user` inside `users.json`?**
-So when the program restarts and calls `load_records()`, the last active user is remembered automatically.
+**Q4. Why use an `actions` dictionary in `main()`?**
+Mapping menu strings (`"1"`–`"24"`) straight to function objects keeps the menu loop short and readable with `actions.get(choice)`.
 
-**Q5. Why do we use `float(i["amount"])` after `csv.DictReader`?**
-CSV files store every value as plain text strings, so amounts must be converted back to `float` before doing math.
-
-**Q6. Why do `highest_expense()` and `average_daily_expenses()` check `if not user_exp:`?**
-Calling `max()` on an empty list raises `ValueError`, and dividing by `len(daily)` when empty raises `ZeroDivisionError`.
-
----
-
-## 6. Known Limitations (Good to Mention If Asked)
-- Typing letters at `float(input(...))` raises `ValueError` (can be improved with `try/except ValueError`).
-- Duplicate IDs and invalid date formats (`DD-MM-YYYY` instead of `YYYY-MM-DD`) are not rejected yet.
-- `update_income()`, `update_expense()`, and `delete_expense()` match IDs case-sensitively (unlike `search_expense()` which uses `.lower()`).
+**Q5. How does `load_records()` handle an old `budgets.json` file?**
+If a value is a `dict`, it loads it as `{user_id: {month: limit}}`. Otherwise, it falls back to `("", month)` so old `{month: limit}` files still load without crashing.
