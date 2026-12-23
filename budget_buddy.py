@@ -583,10 +583,14 @@ def load_records():
         with open("expenses.json", "r") as f:
             expenses = json.load(f)
 
-    # Load users.json if present
+    # Load users.json if present (handles both list and legacy {"users": [...]} dict)
     if os.path.exists("users.json"):
         with open("users.json", "r") as f:
-            users = json.load(f)
+            raw_users = json.load(f)
+            if isinstance(raw_users, dict):
+                users = raw_users.get("users", [])
+            else:
+                users = raw_users
 
     # Load budgets.json and convert nested dicts back to (user_id, month) tuple keys
     budgets = {}
